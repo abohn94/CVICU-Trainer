@@ -644,7 +644,7 @@ function rvWave(tau, T, o = {}) {
   const sbp = o.sbp ?? 25, edp = o.edp ?? 5, sc = tscale(T);
   const dome = ss(tau, 0.03 * sc, 0.11 * sc) * (1 - ss(tau, 0.20 * sc, 0.38 * sc));
   const dia = edp * 0.35 * ss(tau, 0.46 * sc, T - 0.06) + edp * 0.65 * gs(tau, T - 0.045, 0.03) + 0.6 * gs(tau, 0.43 * sc, 0.03) * 0;
-  const base = edp * (0.35 * ss(tau, 0.48 * sc, T - 0.06));
+  const base = edp * 0.35 * (ss(tau, 0.48 * sc, T - 0.06) + 1 - ss(tau, 0, 0.04 * sc));   // continuous across the beat boundary
   const abump = edp * 0.7 * gs(tau, T - 0.05, 0.028) + edp * 0.7 * gs(tau, -0.05, 0.028);
   const dip = -1.2 * gs(tau, 0.42 * sc, 0.03);
   return base + abump + dip + (sbp - edp * 0.35) * dome * (1 + 0.08 * gs(tau, 0.10 * sc, 0.04));
@@ -654,23 +654,25 @@ function rvWave(tau, T, o = {}) {
 function venWave(tau, T, idx, o = {}) {
   const sc = tscale(T), mean = o.mean ?? 6, kind = o.kind || 'normal';
   let a = o.a ?? 4, c = o.c ?? 1.5, v = o.v ?? 3.5, x = o.x ?? -2.4, y = o.y ?? -1.2;
-  const aT = (o.aT ?? 0.045) * sc, cT = (o.cT ?? 0.15) * sc, xT = (o.xT ?? 0.25) * sc, vT = (o.vT ?? 0.50) * sc, yT = (o.yT ?? 0.68) * sc;
+  // timing vs the ECG (R peak = 0, P wave at -0.16 s, T wave peak 0.27 s): a in the PR interval after the P, c just after the QRS,
+  // x during the ST segment, v peaking at the end of the T wave, y after the T (tricuspid opens)
+  const aT = (o.aT ?? -0.065) * sc, cT = (o.cT ?? 0.05) * sc, xT = (o.xT ?? 0.16) * sc, vT = (o.vT ?? 0.34) * sc, yT = (o.yT ?? 0.48) * sc;
   let P = mean, aPos = aT;
   if (kind === 'af') { a = 0; x = -1; }
   if (kind === 'tr') { x = 0; c = 0; }
-  if (kind === 'cannon') { a = 12; aPos = 0.02; c = 1; }
+  if (kind === 'cannon') { a = 12; aPos = 0.06 * sc; c = 1; }   // atrium squeezes during ventricular systole (closed tricuspid)
   if (kind === 'avd') { // dissociation: a wave wanders relative to QRS
-    const ph = (idx * 0.381966) % 1; aPos = ph * T; a = (aPos < 0.18 * sc || aPos > T - 0.04) ? 13 : 3.5;
+    const ph = (idx * 0.381966) % 1; aPos = ph * T - 0.1 * T; a = (aPos > -0.01 && aPos < 0.30 * sc) ? 13 : 3.5;   // cannon when it lands between the QRS and the end of the T
   }
   if (kind === 'tamp') { y = 0; }
   if (kind === 'const') { a = 6; v = 6; x = -6; y = -7; }
   for (const k of [-1, 0, 1]) {
     const u = tau - k * T;
     P += a * gs(u, aPos, 0.032 * sc) + c * gs(u, cT, 0.022 * sc) + x * gs(u, xT, 0.055 * sc) + v * gs(u, vT, 0.075 * sc) + y * gs(u, yT, 0.055 * sc);
-    if (kind === 'tr') P += 9 * (ss(u, 0.07 * sc, 0.17 * sc) - ss(u, 0.52 * sc, 0.64 * sc));
-    if (kind === 'const') P += 2.5 * (ss(u, 0.72 * sc, 0.80 * sc) - ss(u, T + 0.0, T + 0.01));
+    if (kind === 'tr') P += 9 * (ss(u, 0.03 * sc, 0.12 * sc) - ss(u, 0.36 * sc, 0.46 * sc));   // systolic cv wave
+    if (kind === 'const') P += 2.5 * (ss(u, 0.54 * sc, 0.62 * sc) - ss(u, T - 0.13, T - 0.12));   // plateau after the y dip
   }
-  if (kind === 'tamp') { const vp = 3.2; P += vp * (1 - ss(tau, 0.10 * sc, 0.26 * sc) + ss(tau, 0.38 * sc, 0.50 * sc)); }
+  if (kind === 'tamp') { const vp = 3.2; const u = tau > T - 0.2 ? tau - T : tau; P += vp * (1 - ss(u, 0.06 * sc, 0.17 * sc) + ss(u, 0.28 * sc, 0.40 * sc)); }   // x kept, y lost
   return P;
 }
 
@@ -3615,8 +3617,8 @@ ACTG['@crrt'] = ['crrt_start', 'crrt_stop', 'crrt_change', 'crrt_bag', 'crrt_che
     { g: 'CVP', t: 'Constrictive physiology', c: 'Square-root / “M” or “W” shape with rapid x and y descents. Think constriction or restrictive disease.', col: '#4da6ff', min: -4, max: 24, f: (tau, i) => venWave(tau, T0, i, { mean: 14, kind: 'const' }) },
     { g: 'PA', t: 'Normal pulmonary artery', c: '≈ 25/10, mean 15. A smooth contour with a small dicrotic notch. Wedge < 12 normally.', col: '#ffd23f', min: 0, max: 45, f: art({ sbp: 25, dbp: 10, nf: .45, dip: .03, bump: .05, upDur: .14 }) },
     { g: 'PA', t: 'Pulmonary hypertension', c: 'High systolic AND diastolic pressure (e.g. 62/30). Check the wedge: low = pre-capillary (PE, ARDS, PAH); high = left-sided.', col: '#ffd23f', min: 0, max: 80, f: art({ sbp: 62, dbp: 30, nf: .45, dip: .03, bump: .05, upDur: .14 }) },
-    { g: 'PA', t: 'Normal wedge (PAWP)', c: 'Atrial-like tracing with a and v waves; the mean (~8–12 mmHg) is the left atrial filling pressure. Read at end-expiration.', col: '#ffd23f', min: -2, max: 30, f: (tau, i) => venWave(tau, T0, i, { mean: 10, a: 3, c: .5, v: 3.5, x: -1.5, y: -1 }) },
-    { g: 'PA', t: 'Wedge with giant v waves (MR)', c: 'Acute mitral regurgitation sends blood back into the left atrium: tall v waves, sometimes visible in the PA trace. Ischemic papillary muscle dysfunction after MI.', col: '#ffd23f', min: -2, max: 50, f: (tau, i) => venWave(tau, T0, i, { mean: 22, a: 4, c: 1, v: 20, x: -2, y: -9 }) }
+    { g: 'PA', t: 'Normal wedge (PAWP)', c: 'Atrial-like tracing with a and v waves; the mean (~8–12 mmHg) is the left atrial filling pressure. Read at end-expiration.', col: '#ffd23f', min: -2, max: 30, f: (tau, i) => venWave(tau, T0, i, { mean: 10, a: 3, c: .5, v: 3.5, x: -1.5, y: -1, aT: .12, cT: .2, xT: .25, vT: .47, yT: .58 }) },
+    { g: 'PA', t: 'Wedge with giant v waves (MR)', c: 'Acute mitral regurgitation sends blood back into the left atrium: tall v waves, sometimes visible in the PA trace. Ischemic papillary muscle dysfunction after MI.', col: '#ffd23f', min: -2, max: 50, f: (tau, i) => venWave(tau, T0, i, { mean: 22, a: 4, c: 1, v: 20, x: -2, y: -9, aT: .12, cT: .2, xT: .25, vT: .47, yT: .58 }) }
   ];
 
   /* ---------- panel ---------- */
@@ -6437,7 +6439,7 @@ function heartChambersTab(host) {
   const GEN = {
     ra: (tau, T, i) => venWave(tau, T, i, { mean: 3 }), rv: (tau, T) => rvWave(tau, T, { sbp: 25, edp: 5 }),
     pa: (tau, T) => artWave(tau, T, { sbp: 25, dbp: 10, up0: .10, upDur: .12, tn: .40, nf: .55, k: .35, dip: .03, bump: .04 }),
-    pw: (tau, T, i) => venWave(tau, T, i, { mean: 9, a: 4.5, c: 0, v: 4.6, aT: .17, xT: .33, vT: .56, yT: .74, x: -2, y: -1.5 }),
+    pw: (tau, T, i) => venWave(tau, T, i, { mean: 9, a: 4.5, c: 0, v: 4.6, aT: .12, cT: .2, xT: .25, vT: .47, yT: .58, x: -2, y: -1.5 }),
     lv: (tau, T) => rvWave(tau, T, { sbp: 120, edp: 8 })
   };
   const RNG = { ra: [-3, 14], rv: [-3, 34], pa: [-2, 34], pw: [-2, 24], lv: [-5, 140] };
@@ -13659,7 +13661,7 @@ TQ['m9/m'] = [
       },
       { id: 'cvp', label: 'CVP / RA', on: 1, mk: () => ({ h: 100, color: '#4da6ff', min: -3, max: 24, label: 'CVP', gen: t => { const { idx, tau, T } = clk.at(t); const sw = (st.resp === 'vent' ? 1.2 : -1.6) * resp(t); return venWave(tau, T, idx, { mean: st.cvp + sw, kind: kindNow() }); }, num: () => `${st.cvp}<small>mean mmHg</small>` }) },
       { id: 'pa', label: 'PA', on: 1, mk: () => ({ h: 100, color: '#ffd23f', min: -2, max: 62, label: 'PA', gen: t => { const { tau, T } = clk.at(t); const sw = (st.resp === 'vent' ? 1.2 : -1.6) * resp(t); return artWave(tau, T, { sbp: st.pas + sw, dbp: st.pad + sw, up0: .10, upDur: .12, tn: .40, nf: .55, k: .35, dip: .03, bump: .04 }); }, num: () => `${st.pas}/${st.pad}<small>mean ${Math.round((st.pas + 2 * st.pad) / 3)}</small>` }) },
-      { id: 'pcwp', label: 'PCWP (wedge)', on: 0, mk: () => ({ h: 100, color: '#ff9a3c', min: -2, max: 44, label: 'PAWP (wedged)', gen: t => { const { idx, tau, T } = clk.at(t); const sw = (st.resp === 'vent' ? 1.0 : -1.4) * resp(t); return venWave(tau, T, idx, { mean: st.pawp + sw, a: st.pawp * .35 + 1.5, c: 0, v: st.vBig ? st.pawp * .95 : st.pawp * .4 + 1, x: -2, y: -1.5, aT: .17, xT: .33, vT: .56, yT: .74, kind: kindNow() === 'af' ? 'af' : 'normal' }); }, num: () => `${st.pawp}<small>mean mmHg${st.vBig ? ' · giant v' : ''}</small>` }) },
+      { id: 'pcwp', label: 'PCWP (wedge)', on: 0, mk: () => ({ h: 100, color: '#ff9a3c', min: -2, max: 44, label: 'PAWP (wedged)', gen: t => { const { idx, tau, T } = clk.at(t); const sw = (st.resp === 'vent' ? 1.0 : -1.4) * resp(t); return venWave(tau, T, idx, { mean: st.pawp + sw, a: st.pawp * .35 + 1.5, c: 0, v: st.vBig ? st.pawp * .95 : st.pawp * .4 + 1, x: -2, y: -1.5, aT: .12, cT: .2, xT: .25, vT: .47, yT: .58, kind: kindNow() === 'af' ? 'af' : 'normal' }); }, num: () => `${st.pawp}<small>mean mmHg${st.vBig ? ' · giant v' : ''}</small>` }) },
       { id: 'rv', label: 'RV', on: 0, mk: () => ({ h: 100, color: '#c77dff', min: -2, max: 62, label: 'RV', gen: t => { const { tau, T } = clk.at(t); return rvWave(tau, T, { sbp: st.pas, edp: Math.min(st.cvp, 20) * .8 + 1 }); }, num: () => `${st.pas}/${Math.round(st.cvp * .8 + 1)}<small>RVSP/RVEDP</small>` }) }
     ];
     const scp = $('#scp', host);
@@ -13699,7 +13701,7 @@ ${wcards([
 <li><b>Big swings with each ventilator breath</b>: often an under-filled patient (pulse pressure variation; see Shock › Monitoring).</li>
 <li><b>Spike and dome</b> (a sharp peak, a dip, then a second rise): LV outflow obstruction in HOCM or SAM after valve surgery (see Reference).</li>
 <li>A rounded trace with no notch, or a ringing, spiky one: check the line before treating the number (see the Damping lab). The MAP is the most reliable value even when the line is over- or under-damped.</li></ul>` },
-      cvp: { name: 'CVP / RA', fn: tau => venWave(tau, .857, 0, {}), lab: [[.045, 'a: atrial contraction (follows P)'], [.15, 'c: tricuspid bulge, early RV systole'], [.25, 'x descent: atrial relaxation / base pulled down'], [.5, 'v: passive atrial filling (RV systole)'], [.68, 'y descent: tricuspid opens']], txt: `<p>The CVP is the <b>right atrium</b>. Each bump is something the RA or the tricuspid valve does during one heartbeat; each descent is the RA pressure falling. Learn what makes each one move and the cause usually names itself.</p>
+      cvp: { name: 'CVP / RA', fn: tau => venWave(tau, .857, 0, {}), lab: [[-.065, 'a: atrial contraction (follows P)'], [.05, 'c: tricuspid bulge (just after QRS)'], [.16, 'x descent: atrium relaxes, base pulled down'], [.34, 'v: atrium fills (peaks at end of T)'], [.48, 'y descent: tricuspid opens']], txt: `<p>The CVP is the <b>right atrium</b>. Each bump is something the RA or the tricuspid valve does during one heartbeat; each descent is the RA pressure falling. Learn what makes each one move and the cause usually names itself.</p>
 ${wcards([
   ['<b>a wave</b>', 'Just after the P wave (in the PR interval)', 'The right atrium contracts and pushes its last blood into the RV (the atrial kick)', 'The RA pushes against resistance: a stiff or thick RV (pulmonary hypertension, pulmonic stenosis, RV infarct) or tricuspid stenosis. <b>Cannon a waves</b>: the atrium contracts against a closed tricuspid valve (complete heart block, junctional rhythm, VT, VVI pacing)', 'Atrial fibrillation: no organized atrial contraction (flutter shows small saw-tooth waves instead)'],
   ['<b>c wave</b>', 'Right after the QRS', 'The RV starts to contract; the closed tricuspid valve bulges back into the RA', 'Easier to see as its own bump with a long PR interval', 'Often merged with the a wave or too small to see'],
@@ -13715,7 +13717,7 @@ ${wcards([
 <li><b>A climbing CVP with growing v waves after fluid:</b> the stretched RV is leaking back through the tricuspid (functional TR). The number rises without better filling, so more fluid will not help (see Reference).</li>
 <li><b>A rising CVP with a disappearing y descent after heart surgery:</b> think tamponade, especially with a low output, a narrowing pulse pressure and chest tubes that slowed down.</li>
 <li>Check the shape before trusting the number: a flat, damped or wedge-looking trace is not a CVP.</li></ul>` },
-      pa: { name: 'Pulmonary artery', fn: tau => artWave(tau, .857, { sbp: 25, dbp: 10, up0: .10, upDur: .12, tn: .40, nf: .55, k: .35, dip: .03, bump: .04 }), lab: [[.22, 'PA systolic ≈ RV systolic'], [.40, 'Dicrotic notch = pulmonic valve closure'], [.78, 'PA diastolic (PAD) ≈ LA pressure if PVR normal']], txt: `<p>The PA tracing is the <b>right ventricle ejecting into the lungs</b>. It looks like a small arterial line: systole when the RV ejects, diastole when blood drains through the lungs to the left atrium.</p>
+      pa: { name: 'Pulmonary artery', fn: tau => artWave(tau, .857, { sbp: 25, dbp: 10, up0: .10, upDur: .12, tn: .40, nf: .55, k: .35, dip: .03, bump: .04 }), lab: [[.22, 'PA systolic ≈ RV systolic'], [.40, 'Dicrotic notch = pulmonic valve closure'], [.08, 'PAD: read at end-diastole (≈ LA pressure if PVR normal)']], txt: `<p>The PA tracing is the <b>right ventricle ejecting into the lungs</b>. It looks like a small arterial line: systole when the RV ejects, diastole when blood drains through the lungs to the left atrium.</p>
 ${wcards([
   ['<b>Systolic upstroke and peak</b> (PAS)', 'Just after the QRS, peaking in the ST segment', 'The RV opens the pulmonic valve and ejects; PA systolic ≈ RV systolic pressure', 'Pulmonary hypertension, PE, LV failure or mitral valve disease (pressure backs up through the lungs), hypoxia, acidosis', 'Low RV output (hypovolemia, RV failure)'],
   ['<b>Dicrotic notch</b>', 'At the end of the T wave', 'The pulmonic valve closes', '—', 'Hard to see with damping or catheter whip'],
@@ -13727,7 +13729,7 @@ ${wcards([
 <li><b>The tracing turns into an RV shape</b> (the diastolic pressure drops to near zero, often with ventricular ectopy): the catheter has slipped back into the RV. Do not advance it; notify per protocol.</li>
 <li><b>The tracing turns into a wedge shape without the balloon up</b> (a spontaneous wedge): the catheter has migrated forward and can injure the PA. Confirm the balloon is down and follow your protocol (reposition, notify).</li>
 <li><b>The PAD rises with the wedge:</b> left-sided filling is rising (LV failure, volume overload). <b>The PAD rises but the wedge does not:</b> the lungs are the problem.</li></ul>` },
-      pcwp: { name: 'PAWP (wedge)', fn: tau => venWave(tau, .857, 0, { mean: 9, a: 4.5, c: 0, v: 4.6, aT: .17, xT: .33, vT: .56, yT: .74, x: -2, y: -1.5 }), lab: [[.17, 'a: LA contraction (appears later than RA a)'], [.33, 'x descent'], [.56, 'v: LA filling during LV systole'], [.74, 'y descent: mitral opens']], txt: `<p>The wedge is the <b>left atrium</b> seen through the lungs: with the balloon wedged, the still column of blood reaches back to the LA. It has the same waves as the CVP, but they arrive <b>later on the ECG</b> (the pressure wave has to travel back through the capillaries) and look smaller and smoother.</p>
+      pcwp: { name: 'PAWP (wedge)', fn: tau => venWave(tau, .857, 0, { mean: 9, a: 4.5, c: 0, v: 4.6, aT: .12, cT: .2, xT: .25, vT: .47, yT: .58, x: -2, y: -1.5 }), lab: [[.12, 'a: LA contraction (after the QRS)'], [.25, 'x descent'], [.47, 'v: LA filling (after the T)'], [.6, 'y descent: mitral opens']], txt: `<p>The wedge is the <b>left atrium</b> seen through the lungs: with the balloon wedged, the still column of blood reaches back to the LA. It has the same waves as the CVP, but they arrive <b>later on the ECG</b> (the pressure wave has to travel back through the capillaries) and look smaller and smoother.</p>
 ${wcards([
   ['<b>a wave</b>', 'After the QRS (later than the RA a wave)', 'The left atrium contracts into the LV', 'A stiff LV (LV hypertrophy, ischemia, aortic stenosis) or mitral stenosis', 'Atrial fibrillation'],
   ['<b>c wave</b>', 'Rarely seen in the wedge', 'The mitral valve bulging back; damped out by the capillaries', '—', 'Usually absent'],
@@ -13741,7 +13743,7 @@ ${wcards([
 <h4>What it means on your shift</h4><ul>
 <li><b>New giant v waves with sudden pulmonary edema after an MI:</b> think acute mitral regurgitation or a VSD (often with a new murmur): report at once.</li>
 <li><b>A wedge that rises with the PAD:</b> the left side is filling up (LV failure, overload). A rising wedge with a falling output is cardiogenic until proven otherwise.</li></ul>` },
-      rv: { name: 'Right ventricle', fn: tau => rvWave(tau, .857, { sbp: 25, edp: 5 }), lab: [[.09, 'Rapid RV upstroke'], [.14, 'RV systolic ≈ PA systolic'], [.30, 'Falls steeply at pulmonic closure'], [.43, 'Early diastolic dip'], [.80, 'End-diastolic bump (atrial kick)']], txt: `<p>You see the RV tracing while the PA catheter is floated, or when it slips back. The shape tells you where the tip is.</p>
+      rv: { name: 'Right ventricle', fn: tau => rvWave(tau, .857, { sbp: 25, edp: 5 }), lab: [[.09, 'Rapid RV upstroke'], [.18, 'RV systolic ≈ PA systolic'], [.30, 'Falls steeply at pulmonic closure'], [.43, 'Early diastolic dip'], [.80, 'End-diastolic bump (atrial kick)']], txt: `<p>You see the RV tracing while the PA catheter is floated, or when it slips back. The shape tells you where the tip is.</p>
 ${wcards([
   ['<b>Systolic upstroke and peak</b>', 'Just after the QRS', 'The RV contracts and ejects; RV systolic ≈ PA systolic', 'Pulmonary hypertension, PE, pulmonic stenosis', 'RV failure, hypovolemia'],
   ['<b>Fall after ejection</b>', 'At the end of the T wave', 'The pulmonic valve closes and the RV relaxes: the pressure falls steeply', '—', '—'],
@@ -13753,17 +13755,18 @@ ${wcards([
     const ab = $('#anbtn', host); let anKey = 'art';
     function drawAn() {
       const cv = $('#an', host), a = AN[anKey], W = cv.clientWidth || 800, H = 270, dpr = 2; cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const T = .857, N = 400, ex = tau => 14 + (W - 28) * tau / T;
+      // one beat drawn from just before the P wave (tau = -0.2 s) so it reads P → QRS → T → diastole; R peak = 0
+      const T = .857, N = 400, T0 = -.2, ex = tau => 14 + (W - 28) * (tau - T0) / T, at = i => T0 + T * i / (N - 1), wrap = tau => ((tau % T) + T) % T, inWin = tau => wrap(tau - T0) + T0;
       // ECG
-      const ey0 = 62, eyh = 46; let pts = []; for (let i = 0; i < N; i++) { const tau = T * i / (N - 1); pts.push([ex(tau), ey0 - ecgSample(tau, T, LEADS.II) * eyh * .85]); }
+      const ey0 = 62, eyh = 46; let pts = []; for (let i = 0; i < N; i++) { const tau = at(i); pts.push([ex(tau), ey0 - ecgSample(wrap(tau), T, LEADS.II) * eyh * .85]); }
       c.strokeStyle = '#39ff88'; c.lineWidth = 1.4; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.stroke();
-      c.fillStyle = '#39ff88'; c.font = '11px sans-serif'; c.fillText('ECG', 6, 14); [[0, 'QRS'], [T - .16, 'P'], [.27, 'T']].forEach(([tau, s]) => c.fillText(s, ex(tau) - 6, 20));
+      c.fillStyle = '#39ff88'; c.font = '11px sans-serif'; c.fillText('ECG', 6, 14); [[0, 'QRS'], [-.16, 'P'], [.27, 'T']].forEach(([tau, s]) => c.fillText(s, ex(tau) - 6, 20));
       // waveform
-      const vals = []; for (let i = 0; i < N; i++) vals.push(a.fn(T * i / (N - 1))); const mn = Math.min(...vals), mx = Math.max(...vals), y0 = 250, y1 = 100;
+      const vals = []; for (let i = 0; i < N; i++) vals.push(a.fn(wrap(at(i)))); const mn = Math.min(...vals), mx = Math.max(...vals), y0 = 250, y1 = 100;
       const Y = v => y0 - (v - mn) / ((mx - mn) || 1) * (y0 - y1);
-      c.strokeStyle = 'rgba(255,255,255,.12)'; c.setLineDash([3, 4]); [0, .27, .45].forEach(tau => { c.beginPath(); c.moveTo(ex(tau), 24); c.lineTo(ex(tau), 258); c.stroke(); }); c.setLineDash([]);
-      c.strokeStyle = { art: '#ff5a5a', cvp: '#4da6ff', pa: '#ffd23f', pcwp: '#ff9a3c', rv: '#c77dff' }[anKey]; c.lineWidth = 2; c.beginPath(); vals.forEach((v, i) => { const x = ex(T * i / (N - 1)), y = Y(v); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
-      c.font = '11.5px sans-serif'; a.lab.forEach(([tau, s], k) => { const x = ex(tau), y = Y(a.fn(tau)); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 3.2, 0, 7); c.fill(); const ty = k % 2 ? y + 22 : y - 14; const tw = c.measureText(s).width; const tx = clamp(x - tw / 2, 4, W - tw - 4); c.fillStyle = '#cfe'; c.fillText(s, tx, clamp(ty, 108, 262)); });
+      c.strokeStyle = 'rgba(255,255,255,.12)'; c.setLineDash([3, 4]); [-.16, 0, .27].forEach(tau => { c.beginPath(); c.moveTo(ex(tau), 24); c.lineTo(ex(tau), 258); c.stroke(); }); c.setLineDash([]);
+      c.strokeStyle = { art: '#ff5a5a', cvp: '#4da6ff', pa: '#ffd23f', pcwp: '#ff9a3c', rv: '#c77dff' }[anKey]; c.lineWidth = 2; c.beginPath(); vals.forEach((v, i) => { const x = ex(at(i)), y = Y(v); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+      c.font = '11.5px sans-serif'; a.lab.forEach(([tau, s], k) => { const x = ex(inWin(tau)), y = Y(a.fn(wrap(tau))); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 3.2, 0, 7); c.fill(); const ty = k % 2 ? y + 22 : y - 14; const tw = c.measureText(s).width; const tx = clamp(x - tw / 2, 4, W - tw - 4); c.fillStyle = '#cfe'; c.fillText(s, tx, clamp(ty, 108, 252)); });
       $('#antxt', host).innerHTML = a.txt;
     }
     Object.entries(AN).forEach(([k, a]) => { const b = h(`<button class="btn sm ${k === anKey ? 'on' : ''}">${a.name}</button>`); b.onclick = () => { anKey = k; $$('button', ab).forEach(x => x.classList.remove('on')); b.classList.add('on'); drawAn(); }; ab.appendChild(b); });
@@ -13776,7 +13779,7 @@ ${wcards([
       { id: 'ra', name: 'Right atrium', cm: '15–20 cm (RIJ)', range: 'Mean 2–6 mmHg', min: -3, max: 16, col: '#4da6ff', fn: (tau, T, i) => venWave(tau, T, i, { mean: 6 }), txt: 'a, c, v waves. Balloon inflated (≤1.5 mL) once the catheter tip passes the introducer/RA. Continue advancing.' },
       { id: 'rv', name: 'Right ventricle', cm: '25–35 cm', range: '15–30 / 0–8 mmHg', min: -3, max: 36, col: '#c77dff', fn: (tau, T) => rvWave(tau, T, { sbp: 25, edp: 5 }), txt: 'Sudden large systolic swing with diastolic drop to ~0. Watch the ECG: PVCs/NSVT are common — the provider advances it promptly; if the tip slips back into the RV, tell the provider right away. Right bundle branch block can occur in pre-existing LBBB patients → complete heart block (have pacing available).' },
       { id: 'pa', name: 'Pulmonary artery', cm: '40–50 cm', range: '15–30 / 4–12 (mean 9–18)', min: -2, max: 36, col: '#ffd23f', fn: (tau, T) => artWave(tau, T, { sbp: 25, dbp: 10, up0: .10, upDur: .12, tn: .40, nf: .55, k: .35, dip: .03, bump: .04 }), txt: 'Diastolic pressure steps UP from the RV and a dicrotic notch appears (pulmonic valve closure). Record PAS/PAD/mean. Do not advance further unless wedging (cardiac surgery PAC are usually left here).' },
-      { id: 'pw', name: 'Wedge (PAWP)', cm: '45–55 cm', range: 'Mean 6–12 mmHg', min: -2, max: 26, col: '#ff9a3c', fn: (tau, T, i) => venWave(tau, T, i, { mean: 9, a: 4.5, c: 0, v: 4.6, aT: .17, xT: .33, vT: .56, yT: .74, x: -2, y: -1.5 }), txt: 'Pressure drops below PAD and takes an atrial-like a/v waveform. Take the reading at end-expiration, then DEFLATE the balloon. Wedge as briefly as possible (<~15 s / 2–3 beats). If the trace does not return to PA morphology when you deflate, pull the catheter back and call the provider.' },
+      { id: 'pw', name: 'Wedge (PAWP)', cm: '45–55 cm', range: 'Mean 6–12 mmHg', min: -2, max: 26, col: '#ff9a3c', fn: (tau, T, i) => venWave(tau, T, i, { mean: 9, a: 4.5, c: 0, v: 4.6, aT: .12, cT: .2, xT: .25, vT: .47, yT: .58, x: -2, y: -1.5 }), txt: 'Pressure drops below PAD and takes an atrial-like a/v waveform. Take the reading at end-expiration, then DEFLATE the balloon. Wedge as briefly as possible (<~15 s / 2–3 beats). If the trace does not return to PA morphology when you deflate, pull the catheter back and call the provider.' },
       { id: 'ov', name: 'Over-wedged / balloon over-inflated', cm: '—', range: 'Rising, damped trace', min: -2, max: 70, col: '#ff4d4d', fn: (tau, T, i) => 9 + 38 * ss(tau + i * T * 0, 0, 3) * 0 + 24 + 14 * ss(tau, 0, T) + 3 * gs(tau, .3, .1), txt: 'Pressure ramps upward and flattens (“overwedge”): the balloon is inflated against the vessel wall or is over-inflated (>1.5 mL) → PA rupture/pulmonary infarct risk. Deflate immediately, reposition, call provider. Hemoptysis after wedging = PA rupture until proven otherwise (lateral position with bleeding lung down, airway, emergency).' }
     ];
     host.innerHTML = `<div class="grid g21"><div><div class="card"><div class="row"><h3 class="m0">Floating the pulmonary-artery catheter</h3><span class="sp"></span><button class="btn pri" id="auto">▶ Auto-float</button></div>
