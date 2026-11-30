@@ -41878,12 +41878,17 @@ const BRIEF = (() => {
     try { if ('caches' in window) { const c = await caches.open('cvicu-brief'); const r = await c.match(url); if (r) return URL.createObjectURL(await r.blob()); } } catch (e) {}
     return url;
   }
-  async function play(mod, i, t) {
+  /* pre = the chapter's audio URL resolved in advance. With it, nothing is awaited before play(): phones only let a page
+     start new audio straight from the 'ended' event (screen off, app in the background), so the next chapter's URL is
+     prepared while the current one plays and the switch happens immediately. */
+  async function play(mod, i, t, pre) {
     stopTts(); const ep = D[mod], ch = ep.chapters[i]; cur = { mod, i }; const a = audio();
-    a.src = await src(ch.audio); a.playbackRate = LS.get('rate', 1);
+    a.src = pre || await src(ch.audio); a.playbackRate = LS.get('rate', 1);
     a.onloadedmetadata = () => { if (t) a.currentTime = t; paint(); };
     if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: ch.title, artist: 'CVICU Trainer podcast', album: ep.title });
     a.play().catch(() => {}); mini(); paint();
+    const nx = ep.chapters[i + 1], me = cur;
+    if (nx) src(nx.audio).then(u => { if (cur === me) me.nextSrc = u; });
   }
   /* the phone's own voice reads the transcript if an audio file is missing */
   function speakFallback() {
@@ -41902,7 +41907,7 @@ const BRIEF = (() => {
   function tap(mod, i) { if (cur && cur.mod === mod && cur.i === i) { toggle(); return; } const p = partial(mod)[D[mod].chapters[i].id]; const c = D[mod].chapters[i]; play(mod, i, p && c.sec && p < c.sec - 5 && !doneList(mod).includes(c.id) ? p : 0); }
   function tapEp(mod) { if (cur && cur.mod === mod) { toggle(); return; } const r = resumeOf(mod); r ? play(mod, r.i, r.t) : play(mod, 0); }
   function skip(s) { if (A && cur && !tts) A.currentTime = Math.max(0, A.currentTime + s); }
-  function next() { if (!cur) return; const ep = D[cur.mod]; if (cur.i + 1 < ep.chapters.length) play(cur.mod, cur.i + 1); else { cur = null; paint(); } }
+  function next() { if (!cur) return; const ep = D[cur.mod]; if (cur.i + 1 < ep.chapters.length) play(cur.mod, cur.i + 1, 0, cur.nextSrc); else { cur = null; paint(); } }
   function prev() { if (!cur) return; if (A && A.currentTime > 5 && !tts) { A.currentTime = 0; return; } play(cur.mod, Math.max(0, cur.i - 1)); }
   function rate() { const r = LS.get('rate', 1), n = SPEEDS[(SPEEDS.indexOf(r) + 1) % SPEEDS.length]; LS.set('rate', n); if (A) A.playbackRate = n; paint(); }
 
