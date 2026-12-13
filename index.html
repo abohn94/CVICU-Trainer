@@ -11330,11 +11330,6 @@ const TQX = (() => {
       $('[data-tq-again]', body).onclick = () => run(body, key, items(key), label);
       const mb = $('[data-tq-miss]', body); if (mb) mb.onclick = () => run(body, key, missed.slice(), label);
       addPrompt($('.tq-add', body), key, missed.length);
-      /* missed 3 or more: offer a deep-dive request for this tab (owner request Dec 13 2026) */
-      if (missed.length >= 3 && typeof SUPPORT !== 'undefined' && SUPPORT.requestDeepDive) {
-        const q = h(`<p class="sm mt dd-quizask">Want this explained in more depth? <button class="btn sm">🔎 Request a deep dive</button></p>`);
-        $('button', q).onclick = () => SUPPORT.requestDeepDive(); body.appendChild(q);
-      }
     }
     draw();
   }
@@ -41977,7 +41972,7 @@ const WN = (() => {
   const LAUNCH = Date.parse('2026-11-04T21:00:00-06:00');
   const UPDATES = [
     { t: '2026-12-13T17:30:00-06:00', title: 'Deep dives page and requests',
-      text: 'A new Deep dives page in the menu lists every deep dive with Read and Listen buttons. Every lesson tab now ends with a card (above the sources) that points to related deep dives and lets you request a new one, and a quiz where you miss three or more offers the same request.',
+      text: 'A new Deep dives page in the menu lists every deep dive with Read and Listen buttons. Every lesson tab now ends with a card (above the sources) that points to related deep dives and lets you request a new one.',
       links: [['deepdives', 'Deep dives']] },
     { t: '2026-12-13T04:00:00-06:00', title: 'Podcast: CRRT and Stroke',
       text: 'Two new episodes. CRRT: why and when, the PrisMax modes, citrate and calcium, alarms and downtime, and CRRT in the cardiac patient. Stroke: the basics and NIHSS, ischemic stroke and clot-busting decisions, brain bleeds, subarachnoid hemorrhage, and stroke after heart surgery.',
