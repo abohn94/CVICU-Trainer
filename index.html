@@ -11217,6 +11217,21 @@ function ddCard(mk, tab) {
   return el;
 }
 
+/* The Deep dives page (#deepdives): every deep dive with Read and Listen, plus the request button */
+function ddPage(view) {
+  const modName = k => { const m = typeof MODULES !== 'undefined' && MODULES.find(x => x.id === k); return m ? `Module ${m.num} · ${m.short || m.title}` : k; };
+  const rows = DEEPDIVES.map(d => {
+    const ep = typeof BRIEF !== 'undefined' && BRIEF.hasDeepDive ? BRIEF.hasDeepDive(d.tab) : '';
+    return `<div class="card dd-promo dd-pagecard"><div><div class="xs mut">${esc(modName(d.tab.split('/')[0]))}</div><h3 class="m0">${esc(d.title)}</h3><p class="sm m0">${esc(d.blurb)}</p>
+      <p class="xs mut m0">Builds on: ${d.mods.map(k => `<a href="#${k}">${esc(modName(k).replace(/^Module \d+ · /, ''))}</a>`).join(', ')}</p></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn pri" href="#${d.tab}">📖 Read</a>${ep ? `<a class="btn" href="#podcast/${ep}">🎧 Listen</a>` : '<span class="xs mut">🎧 Podcast coming soon</span>'}</div></div>`;
+  }).join('');
+  view.innerHTML = `<div class="hero"><h1>🔎 Deep dives</h1><p class="mut" style="max-width:760px">Long lessons on one subject, each written as a lesson tab and recorded as a podcast episode. They start in plain words and build, level by level, to exam depth and the reasoning behind treatment. The regular modules stay the need-to-know basics.</p></div>
+    <div class="grid" style="gap:12px">${rows}</div>
+    <div class="card mt dd-req"><div><b>What should we dig into next?</b><div class="xs mut">Ask for a deep dive on any topic. You can also press “Request a deep dive” at the bottom of any lesson tab.</div></div><button class="btn pri" data-ddr>🔎 Request a deep dive</button></div>`;
+  $('[data-ddr]', view).onclick = () => { if (typeof SUPPORT !== 'undefined') SUPPORT.requestDeepDive(); };
+}
+
 /* ===== tq.js ===== */
 /* =====================================================================
    "Test your knowledge" review quizzes at the bottom of lesson tabs (Nov 9, 2026).
@@ -11315,6 +11330,11 @@ const TQX = (() => {
       $('[data-tq-again]', body).onclick = () => run(body, key, items(key), label);
       const mb = $('[data-tq-miss]', body); if (mb) mb.onclick = () => run(body, key, missed.slice(), label);
       addPrompt($('.tq-add', body), key, missed.length);
+      /* missed 3 or more: offer a deep-dive request for this tab (owner request Dec 13 2026) */
+      if (missed.length >= 3 && typeof SUPPORT !== 'undefined' && SUPPORT.requestDeepDive) {
+        const q = h(`<p class="sm mt dd-quizask">Want this explained in more depth? <button class="btn sm">🔎 Request a deep dive</button></p>`);
+        $('button', q).onclick = () => SUPPORT.requestDeepDive(); body.appendChild(q);
+      }
     }
     draw();
   }
@@ -20823,7 +20843,7 @@ const SUPPORT = (() => {
   function requestDeepDive() {
     if ($('.rp-dlg')) return;
     const loc = here(), pre = selText();
-    const where = [loc.modName, loc.tabName && `${loc.tabName} tab`].filter(Boolean).join(' → ') || 'Home page';
+    const where = loc.modName ? [loc.modName, loc.tabName && `${loc.tabName} tab`].filter(Boolean).join(' → ') : 'Any topic (sent from the ' + ((location.hash || '#home').slice(1).split('/')[0] === 'deepdives' ? 'Deep dives page' : 'app') + ')';
     const m = modal('Request a deep dive', `${head('Request a deep dive', 'Want more on this?')}
       <p class="sm m0">Tell the creator what you’d like covered in more depth: a written deep-dive tab and a longer podcast episode. The topic and where you are are filled in for you; on the form, say what you want explained and why.</p>
       <p class="xs mut mt">Topic: <b>${esc(where)}</b>${pre ? `<br>About: <span class="rp-q">“${esc(pre.slice(0, 140))}${pre.length > 140 ? '…' : ''}”</span>` : ''}</p>
@@ -41956,6 +41976,9 @@ const T10 = (() => {
 const WN = (() => {
   const LAUNCH = Date.parse('2026-11-04T21:00:00-06:00');
   const UPDATES = [
+    { t: '2026-12-13T17:30:00-06:00', title: 'Deep dives page and requests',
+      text: 'A new Deep dives page in the menu lists every deep dive with Read and Listen buttons. Every lesson tab now ends with a card (above the sources) that points to related deep dives and lets you request a new one, and a quiz where you miss three or more offers the same request.',
+      links: [['deepdives', 'Deep dives']] },
     { t: '2026-12-13T04:00:00-06:00', title: 'Podcast: CRRT and Stroke',
       text: 'Two new episodes. CRRT: why and when, the PrisMax modes, citrate and calcium, alarms and downtime, and CRRT in the cardiac patient. Stroke: the basics and NIHSS, ischemic stroke and clot-busting decisions, brain bleeds, subarachnoid hemorrhage, and stroke after heart surgery.',
       links: [['podcast/m10', 'Podcast › CRRT'], ['podcast/m16', 'Podcast › Stroke']] },
@@ -43402,6 +43425,7 @@ function acc(title, body, open) { return `<details ${open ? 'open' : ''}><summar
     if (typeof SRS !== 'undefined') { const due = SRS.count(); nav.appendChild(h(`<button data-id="review">${ic('review', '🔁')}Review${due ? `<span class="wn-badge">${due}</span>` : ''}</button>`)); }
     if (typeof ASK !== 'undefined') nav.appendChild(h(`<button data-id="ask">${ic('ask', '💬')}Ask a question</button>`));
     if (typeof BRIEF !== 'undefined' && Object.keys(BRIEF.data).length) nav.appendChild(h(`<button data-id="podcast" class="${BRIEF.isPlaying() ? 'live' : ''}" title="Podcast: listen to the modules">${ic('podcast', '🎧')}Podcast</button>`));
+    if (typeof DEEPDIVES !== 'undefined' && DEEPDIVES.length) nav.appendChild(h(`<button data-id="deepdives" title="Deep dives: long written tabs and podcasts on one subject">${ic('deepdives', '🔎')}Deep dives</button>`));
     let lastG = null;
     MODULES.forEach(m => { if (m.group !== lastG) { lastG = m.group; nav.appendChild(h(`<div class="navgrp">${m.group}</div>`)); } const sc = modScore(m.id); nav.appendChild(h(`<button data-id="${m.id}" title="Module ${m.num}: ${esc(m.short || m.title)}">${ic(m.id, m.num)}<span class="nlbl"><span class="nnum">${m.num}</span>${m.short || m.title}</span>${sc !== null ? `<span class="done">${sc}%</span>` : ''}</button>`)); });
     nav.appendChild(h(`<button data-id="exam">${ic('exam', '★')}Mixed exam</button>`));
@@ -43475,12 +43499,12 @@ function acc(title, body, open) { return `<details ${open ? 'open' : ''}><summar
   function route() {
     if (/^#brief(\/|$)/.test(location.hash)) { location.replace('#podcast' + location.hash.slice(6)); return; }
     Cleanup.run(); const raw = (location.hash || '#home').slice(1), id = raw.split('/')[0] || 'home', wantTab = raw.split('/')[1]; window.__tabReq = wantTab ? { k: id, t: wantTab } : null; window.APPLOC = { mod: id };
-    drawNav(id); view.dataset.key = id; const mm0 = MODULES.find(x => x.id === id); $('#tbtitle').textContent = mm0 ? 'M' + mm0.num + ' · ' + (mm0.short || mm0.title) : id === 'sims' ? 'All simulations' : id === 'exam' ? 'Mixed exam' : id === 'prep' ? 'Exam prep' : id === 'ask' ? 'Ask a question' : id === 'whatsnew' ? 'What’s new' : id === 'review' ? 'Review' : id === 'today' ? 'Today’s 10' : id === 'terms' ? 'Terms of Use' : id === 'display' ? 'Display & accessibility' : id === 'refs' ? 'References & credits' : id === 'podcast' ? 'Podcast' : 'CVICU Trainer';
+    drawNav(id); view.dataset.key = id; const mm0 = MODULES.find(x => x.id === id); $('#tbtitle').textContent = mm0 ? 'M' + mm0.num + ' · ' + (mm0.short || mm0.title) : id === 'sims' ? 'All simulations' : id === 'exam' ? 'Mixed exam' : id === 'prep' ? 'Exam prep' : id === 'ask' ? 'Ask a question' : id === 'whatsnew' ? 'What’s new' : id === 'deepdives' ? 'Deep dives' : id === 'review' ? 'Review' : id === 'today' ? 'Today’s 10' : id === 'terms' ? 'Terms of Use' : id === 'display' ? 'Display & accessibility' : id === 'refs' ? 'References & credits' : id === 'podcast' ? 'Podcast' : 'CVICU Trainer';
     const m = MODULES.find(x => x.id === id);
     document.getElementById('main').scrollTop = 0; window.scrollTo(0, 0); document.body.classList.remove('nav-open');
     try {
       if (m) { view.innerHTML = modHead(m.num, m.title, m.sub || m.blurb) + modRefs(m.id) + (typeof WHY !== 'undefined' && m.id !== 'm18' && m.id !== 'm19' ? WHY.bar() : '') + '<div id="modbody"></div>'; m.render($('#modbody')); }
-      else if (id === 'terms' && typeof termsPage === 'function') termsPage(view); else if (id === 'exam') exam(); else if (id === 'prep') prep(); else if (id === 'whatsnew' && typeof WN !== 'undefined') WN.page(view); else if (id === 'ask' && typeof ASK !== 'undefined') ASK.page(view); else if (id === 'today' && typeof T10 !== 'undefined') T10.page(view); else if (id === 'display' && typeof DISPLAY !== 'undefined') DISPLAY.page(view); else if (id === 'refs' && typeof REFS !== 'undefined') REFS.page(view, wantTab); else if (id === 'review' && typeof SRS !== 'undefined') SRS.page(view); else if (id === 'podcast' && typeof BRIEF !== 'undefined') BRIEF.page(view, wantTab); else if (id === 'sims') { view.innerHTML = modHead('🩺', 'All patient simulations', 'Interactive virtual patients across every module — each ends with a scored debrief and an expert walkthrough.') + '<div id="simall"></div>'; SimTab($('#simall'), null); } else home();
+      else if (id === 'terms' && typeof termsPage === 'function') termsPage(view); else if (id === 'exam') exam(); else if (id === 'prep') prep(); else if (id === 'whatsnew' && typeof WN !== 'undefined') WN.page(view); else if (id === 'deepdives' && typeof ddPage === 'function') ddPage(view); else if (id === 'ask' && typeof ASK !== 'undefined') ASK.page(view); else if (id === 'today' && typeof T10 !== 'undefined') T10.page(view); else if (id === 'display' && typeof DISPLAY !== 'undefined') DISPLAY.page(view); else if (id === 'refs' && typeof REFS !== 'undefined') REFS.page(view, wantTab); else if (id === 'review' && typeof SRS !== 'undefined') SRS.page(view); else if (id === 'podcast' && typeof BRIEF !== 'undefined') BRIEF.page(view, wantTab); else if (id === 'sims') { view.innerHTML = modHead('🩺', 'All patient simulations', 'Interactive virtual patients across every module — each ends with a scored debrief and an expert walkthrough.') + '<div id="simall"></div>'; SimTab($('#simall'), null); } else home();
     } catch (e) { console.error(e); view.innerHTML = `<div class="alert bad">Error: ${esc(e.message)}</div>`; }
   }
   window.addEventListener('hashchange', route);
