@@ -7902,7 +7902,7 @@ void main(){
   col*=1.12-.55*dot(uv-vec2(.48,.46),uv-vec2(.48,.46))*2.; col=pow(max(col,0.),vec3(.88))*1.08; O=vec4(col,1.);
 }`;
   /* ---------- the PA catheter: depth from the right internal jugular (cm) -> where the tip is ---------- */
-  const CW = [[0, 98, -34], [6, 98, 40], [12, 97, 150], [17, 92, 206], [21, 100, 250], [26, 143, 277], [29, 176, 330], [31.5, 206, 338], [34, 208, 268], [36, 204, 196], [40, 206, 146], [42, 201, 128], [45, 164, 116], [47, 92, 111], [50, 40, 110], [55, 14, 114], [62, -6, 120]];
+  const CW = [[0, 98, -34], [6, 98, 40], [12, 97, 150], [17, 92, 206], [21, 100, 250], [26, 143, 277], [29, 176, 330], [31.5, 206, 338], [34, 208, 268], [36, 204, 196], [40, 205, 146], [42, 214, 124], [45, 264, 97], [47, 322, 86], [50, 398, 91], [55, 420, 95], [62, 436, 100]];
   const CP = spline(CW.map(w => [w[1], w[2]]), 10), CC = cum(CP), cs = cm => { let i = 1; while (i < CW.length - 1 && CW[i][0] < cm) i++; const a = CW[i - 1][0], b = CW[i][0], f = clamp((cm - a) / (b - a), 0, 1); return CC[(i - 1) * 10] + (CC[i * 10] - CC[(i - 1) * 10]) * f; };
 
   function mount(host, o) {
@@ -7952,12 +7952,12 @@ void main(){
     }
     function catheter(f, t) {
       if (cmS < .3) return; const S1 = cs(cmS), inRV = cmS > 24, sway = x => (x > 130 && x < 232 ? 1 : 0), n = 70; c2.lineCap = c2.lineJoin = 'round'; const pts = []; for (let i = 0; i <= n; i++) { const a = at(CP, CC, S1 * i / n); const w = inRV ? sway(a[0]) * clamp((a[1] - 200) / 120, 0, 1) : 0; pts.push([a[0] + w * (4 * f.c) + Math.sin(t * 7 + i * .3) * .25, a[1] - w * 16 * f.c]); }
-      /* the right pulmonary artery runs behind the aorta and the SVC, so the catheter is faint there */
-      const back = p => p[1] < 132 && ((p[0] > 82 && p[0] < 114 && cmS > 45) || (p[0] > 146 && p[0] < 190)); const line = (w, s) => { c2.strokeStyle = s; c2.lineWidth = w; let i = 0; while (i < n) { const b = i > n * .5 && back(pts[i]); c2.globalAlpha = b ? .28 : 1; c2.lineCap = b ? 'butt' : 'round'; c2.beginPath(); c2.moveTo(pts[i][0], pts[i][1]); do { i++; c2.lineTo(pts[i][0], pts[i][1]); } while (i < n && (i > n * .5 && back(pts[i])) === b); c2.stroke(); } c2.globalAlpha = 1; }; line(5.6, 'rgba(20,10,4,.55)'); line(4, '#d9a514'); line(1.3, 'rgba(255,240,170,.85)');
+      /* left PA (owner, Dec 27): in front in this view, so nothing hides the catheter */
+      const back = () => false; const line = (w, s) => { c2.strokeStyle = s; c2.lineWidth = w; let i = 0; while (i < n) { const b = i > n * .5 && back(pts[i]); c2.globalAlpha = b ? .28 : 1; c2.lineCap = b ? 'butt' : 'round'; c2.beginPath(); c2.moveTo(pts[i][0], pts[i][1]); do { i++; c2.lineTo(pts[i][0], pts[i][1]); } while (i < n && (i > n * .5 && back(pts[i])) === b); c2.stroke(); } c2.globalAlpha = 1; }; line(5.6, 'rgba(20,10,4,.55)'); line(4, '#d9a514'); line(1.3, 'rgba(255,240,170,.85)');
       const e = pts[n], wedge = cmS >= 46 && bal, r = cmS < 14 || !bal ? 0 : wedge ? (cmS > 58 ? 9.5 : 8.6) : 7.2, r1 = r * clamp((cmS - 13) / 2, 0, 1); c2.globalAlpha = back(e) ? .4 : 1; if (r1 > 1) { const b = pts[n - 1], k = Math.atan2(e[1] - b[1], e[0] - b[0]); c2.save(); c2.translate(e[0] - Math.cos(k) * 3, e[1] - Math.sin(k) * 3); c2.rotate(k); const G = c2.createRadialGradient(-r1 * .3, -r1 * .4, 1, 0, 0, r1 * 1.15); G.addColorStop(0, 'rgba(255,255,255,.95)'); G.addColorStop(.45, 'rgba(225,232,238,.72)'); G.addColorStop(1, 'rgba(150,170,190,.55)'); c2.fillStyle = G; c2.beginPath(); c2.ellipse(0, 0, r1 * 1.05, r1, 0, 0, 7); c2.fill(); c2.strokeStyle = 'rgba(255,255,255,.7)'; c2.lineWidth = .8; c2.stroke(); c2.restore(); }
       c2.fillStyle = '#fff3c0'; c2.strokeStyle = '#4a3300'; c2.lineWidth = 1; c2.beginPath(); c2.arc(e[0], e[1], 2.5, 0, 7); c2.fill(); c2.stroke(); c2.globalAlpha = 1;
     }
-    const LB = [['ra', 'RA', '0–5', 122, 226, 1], ['rv', 'RV', '25/5', 205, 366, 2], ['pa', 'PA', '25/10', 262, 116, 3], ['pw', 'LA (PAWP)', '10', 309, 202, 4], ['lv', 'LV', '120/8', 298, 326, 5]];
+    const LB = [['ra', 'RA', '0–5', 122, 226, 1], ['rv', 'RV', '25/5', 205, 366, 2], ['pa', 'PA', '25/10', 268, 136, 3], ['pw', 'LA (PAWP)', '10', 309, 202, 4], ['lv', 'LV', '120/8', 298, 326, 5]];
     const COL = { ra: '#8ec5ff', rv: '#ddb3ff', pa: '#ffe07a', pw: '#ffc68a', lv: '#ffb0b0' };
     function labels(t) {
       const fs = Math.max(12.5, Math.min(17, cw / 30)) / Z; c2.textAlign = 'center'; c2.lineJoin = 'round'; const tx = (s, x, y, f, c, w) => { c2.font = `${w} ${f}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; c2.strokeStyle = 'rgba(14,4,8,.82)'; c2.lineWidth = f * .28; c2.strokeText(s, x, y); c2.fillStyle = c; c2.fillText(s, x, y); };
