@@ -3,10 +3,12 @@
    - Everything else (icons, handout PDFs and page images) is served from the saved copy and refreshed in the
      background when online.
    - The page can ask it to save every handout ahead of time ({type:'cacheAll', urls}).
-   Version: 20270101150336 (stamped by deploy.sh) */
-const CACHE = 'cvicu-20270101150336';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
+   Version: 20270101173311 (stamped by deploy.sh) */
+const CACHE = 'cvicu-20270101173311';
+const CORE = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
+/* the page is big: fetch it once and save it under both of its names */
+async function savePage(c) { const r = await fetch('./'); if (!r.ok) throw new Error('page ' + r.status); await c.put('index.html', r.clone()); await c.put('./', r); }
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all([c.addAll(CORE), savePage(c)])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keep = await caches.open(CACHE);
