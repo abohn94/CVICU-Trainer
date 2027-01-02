@@ -3,8 +3,8 @@
    - Everything else (icons, handout PDFs and page images) is served from the saved copy and refreshed in the
      background when online.
    - The page can ask it to save every handout ahead of time ({type:'cacheAll', urls}).
-   Version: 20270101213456 (stamped by deploy.sh) */
-const CACHE = 'cvicu-20270101213456';
+   Version: 20270102034441 (stamped by deploy.sh) */
+const CACHE = 'cvicu-20270102034441';
 const CORE = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 /* the page is big: fetch it once and save it under both of its names */
 async function savePage(c) { const r = await fetch('./'); if (!r.ok) throw new Error('page ' + r.status); await c.put('index.html', r.clone()); await c.put('./', r); }
